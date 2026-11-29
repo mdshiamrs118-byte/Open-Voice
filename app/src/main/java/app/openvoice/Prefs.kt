@@ -18,6 +18,7 @@ object Prefs {
     const val KEY_AI_SHARE_APPS = "ai_share_apps"
     const val KEY_AI_SHARE_SCREEN = "ai_share_screen"
     const val KEY_AI_SHELL = "ai_shell"
+    const val KEY_WEB_FLOAT = "web_float"
     private const val KEY_AI_SOURCE = "ai_source"
     private const val KEY_AI_SHELL_MODE = "ai_shell_mode"
     private const val KEY_WEB_AI = "web_ai_id"
@@ -75,6 +76,16 @@ object Prefs {
         Mode.SHIZUKU
     }
     fun setAiShellMode(c: Context, m: Mode) = sp(c).edit().putString(KEY_AI_SHELL_MODE, m.name).apply()
+
+    /** Experimental: show the Web AI's browser in a floating, movable window. */
+    fun webFloat(c: Context) = get(c, KEY_WEB_FLOAT, false)
+    fun floatSize(c: Context): Int = sp(c).getInt("web_float_size", 1)
+    fun setFloatSize(c: Context, v: Int) = sp(c).edit().putInt("web_float_size", v).apply()
+    fun floatCollapsed(c: Context) = get(c, "web_float_collapsed", false)
+    fun setFloatCollapsed(c: Context, v: Boolean) = set(c, "web_float_collapsed", v)
+    fun floatX(c: Context): Int = sp(c).getInt("web_float_x", -1)
+    fun floatY(c: Context): Int = sp(c).getInt("web_float_y", -1)
+    fun setFloatPos(c: Context, x: Int, y: Int) = sp(c).edit().putInt("web_float_x", x).putInt("web_float_y", y).apply()
 
     fun webAiId(c: Context): String = sp(c).getString(KEY_WEB_AI, "") ?: ""
     fun setWebAiId(c: Context, id: String) = sp(c).edit().putString(KEY_WEB_AI, id).apply()

@@ -2,7 +2,16 @@ package app.openvoice
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -26,6 +35,11 @@ class WebAiRunner(private val svc: OpenVoiceService) {
     private val h = Handler(Looper.getMainLooper())
     private val wm = svc.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var web: WebView? = null
+    private var host: View? = null
+    private var hostLp: WindowManager.LayoutParams? = null
+    private var titleView: TextView? = null
+    private var kbButton: TextView? = null
+    private var floatingNow = false
     private var site: WebSite? = null
     private var pageReady = false
     private var loadCb: ((Boolean) -> Unit)? = null
@@ -37,21 +51,57 @@ class WebAiRunner(private val svc: OpenVoiceService) {
         h.removeCallbacksAndMessages(null)
         busy = false
         loadCb = null
-        web?.let {
+        host?.let {
             try {
                 wm.removeView(it)
             } catch (_: Exception) {
             }
+        }
+        web?.let {
             try {
+                (it.parent as? ViewGroup)?.removeView(it)
                 it.stopLoading()
                 it.destroy()
             } catch (_: Exception) {
             }
         }
+        host = null
+        hostLp = null
+        titleView = null
+        kbButton = null
         web = null
         site = null
         pageReady = false
+        floatingNow = false
     }
+
+    /** Shows the floating window right away (so you can place it) without sending a request. */
+    fun preview(s: WebSite) {
+        if (busy) return
+        ensurePage(s) { }
+    }
+
+    private fun setTitle(text: String) {
+        titleView?.text = text
+    }
+
+    /** Lets the floating window take the keyboard (for logins and checks). It is turned off again before every request. */
+    private fun setFocusable(on: Boolean) {
+        val v = host ?: return
+        val lp = hostLp ?: return
+        lp.flags = if (on) lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        else lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        try {
+            wm.updateViewLayout(v, lp)
+        } catch (_: Exception) {
+        }
+        kbButton?.setTextColor(if (on) Color.WHITE else 0x88FFFFFF.toInt())
+        kbButton?.alpha = if (on) 1f else 0.7f
+        h.removeCallbacks(releaseKeyboard)
+        if (on) h.postDelayed(releaseKeyboard, 30_000)
+    }
+
+    private val releaseKeyboard = Runnable { setFocusable(false) }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun create(): WebView? {
@@ -86,17 +136,8 @@ class WebAiRunner(private val svc: OpenVoiceService) {
                     }
                 }
             }
-            // Parked off-screen: it never covers the real screen or takes touches.
-            val lp = WindowManager.LayoutParams(
-                dp(380), dp(700), WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT
-            )
-            lp.gravity = Gravity.TOP or Gravity.START
-            lp.x = -6000
-            lp.y = 0
-            wm.addView(w, lp)
+            if (Prefs.webFloat(svc)) attachFloating(w) else attachHidden(w)
+            floatingNow = Prefs.webFloat(svc)
             w.onResume()
             w.resumeTimers()
             w
@@ -105,8 +146,152 @@ class WebAiRunner(private val svc: OpenVoiceService) {
         }
     }
 
+    /** Default: parked off-screen, so it never covers the real screen or takes touches. */
+    private fun attachHidden(w: WebView) {
+        val lp = WindowManager.LayoutParams(
+            dp(380), dp(700), WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        )
+        lp.gravity = Gravity.TOP or Gravity.START
+        lp.x = -6000
+        lp.y = 0
+        wm.addView(w, lp)
+        host = w
+        hostLp = lp
+    }
+
+    private fun headerButton(text: String, onClick: () -> Unit) = TextView(svc).apply {
+        this.text = text
+        setTextColor(Color.WHITE)
+        textSize = 15f
+        gravity = Gravity.CENTER
+        setPadding(dp(10), 0, dp(10), 0)
+        setOnClickListener { onClick() }
+    }
+
+    /** Experimental: a movable window that shows the AI website working. Drag the title bar to move it. */
+    private fun attachFloating(w: WebView) {
+        val sizes = listOf(220 to 300, 300 to 420, 340 to 560)
+        val headerH = dp(38)
+        val (screenW, screenH) = Screen.size(svc)
+
+        val container = LinearLayout(svc).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.BLACK)
+                setStroke(dp(2), Color.WHITE)
+                cornerRadius = dp(14).toFloat()
+            }
+            clipToOutline = true
+            outlineProvider = ViewOutlineProvider.BACKGROUND
+        }
+
+        val header = LinearLayout(svc).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(0xFF1A1A1A.toInt())
+            setPadding(dp(10), 0, 0, 0)
+        }
+        val title = TextView(svc).apply {
+            text = "⠿ ${site?.name ?: "Web AI"}"
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+        }
+        titleView = title
+        header.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { })
+
+        val lp = WindowManager.LayoutParams(
+            dp(sizes[Prefs.floatSize(svc).coerceIn(0, 2)].first),
+            if (Prefs.floatCollapsed(svc)) headerH else headerH + dp(sizes[Prefs.floatSize(svc).coerceIn(0, 2)].second),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT
+        )
+        lp.gravity = Gravity.TOP or Gravity.START
+        val sx = Prefs.floatX(svc)
+        val sy = Prefs.floatY(svc)
+        lp.x = if (sx >= 0) sx else (screenW - lp.width - dp(12)).coerceAtLeast(0)
+        lp.y = if (sy >= 0) sy else dp(120)
+
+        val keyboard = headerButton("⌨") { setFocusable((lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) != 0) }
+        keyboard.alpha = 0.7f
+        kbButton = keyboard
+        val resize = headerButton("⤢") {
+            val next = (Prefs.floatSize(svc) + 1) % 3
+            Prefs.setFloatSize(svc, next)
+            Prefs.setFloatCollapsed(svc, false)
+            w.visibility = View.VISIBLE
+            lp.width = dp(sizes[next].first)
+            lp.height = headerH + dp(sizes[next].second)
+            lp.x = lp.x.coerceIn(0, (screenW - lp.width).coerceAtLeast(0))
+            lp.y = lp.y.coerceIn(0, (screenH - lp.height).coerceAtLeast(0))
+            try {
+                wm.updateViewLayout(container, lp)
+            } catch (_: Exception) {
+            }
+        }
+        val collapse = headerButton("—") {
+            val c = !Prefs.floatCollapsed(svc)
+            Prefs.setFloatCollapsed(svc, c)
+            w.visibility = if (c) View.GONE else View.VISIBLE
+            lp.height = if (c) headerH else headerH + dp(sizes[Prefs.floatSize(svc).coerceIn(0, 2)].second)
+            try {
+                wm.updateViewLayout(container, lp)
+            } catch (_: Exception) {
+            }
+        }
+        val close = headerButton("✕") { destroy() }
+        for (b in listOf(keyboard, resize, collapse, close)) {
+            header.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+
+        // drag by the title bar
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        header.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX
+                    downY = e.rawY
+                    startX = lp.x
+                    startY = lp.y
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    lp.x = (startX + (e.rawX - downX)).toInt().coerceIn(0, (screenW - lp.width).coerceAtLeast(0))
+                    lp.y = (startY + (e.rawY - downY)).toInt().coerceIn(0, (screenH - headerH).coerceAtLeast(0))
+                    try {
+                        wm.updateViewLayout(container, lp)
+                    } catch (_: Exception) {
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    Prefs.setFloatPos(svc, lp.x, lp.y)
+                    true
+                }
+                else -> false
+            }
+        }
+
+        w.setBackgroundColor(Color.BLACK)
+        if (Prefs.floatCollapsed(svc)) w.visibility = View.GONE
+        container.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, headerH))
+        container.addView(w, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        wm.addView(container, lp)
+        host = container
+        hostLp = lp
+    }
+
     private fun ensurePage(s: WebSite, cb: (Boolean) -> Unit) {
-        if (web != null && site?.id == s.id && pageReady) {
+        if (web != null && site?.id == s.id && pageReady && floatingNow == Prefs.webFloat(svc)) {
             cb(true)
             return
         }
@@ -119,6 +304,7 @@ class WebAiRunner(private val svc: OpenVoiceService) {
         web = w
         site = s
         pageReady = false
+        setTitle("⠿ ${s.name} · loading…")
         loadCb = cb
         w.loadUrl(s.url)
         h.postDelayed({
@@ -213,14 +399,17 @@ class WebAiRunner(private val svc: OpenVoiceService) {
             return
         }
         busy = true
+        setFocusable(false)
         val finish = { json: String?, err: String? ->
             busy = false
+            setTitle("⠿ ${s.name} · " + if (json != null) "done ✓" else "failed")
             done(json, err)
         }
         ensurePage(s) { ok ->
             if (!ok) {
                 finish(null, "the ${s.name} page didn't load")
             } else {
+                setTitle("⠿ ${s.name} · working…")
                 typeAndSend(s, prompt, 0) { err ->
                     if (err != null) finish(null, err)
                     else poll(nonce, SystemClock.uptimeMillis() + timeoutMs, finish)

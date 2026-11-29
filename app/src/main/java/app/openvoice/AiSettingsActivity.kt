@@ -56,6 +56,41 @@ class AiSettingsActivity : Activity() {
         col.addView(Ui.button(this, "API keys") { startActivity(Intent(this, ApiKeysActivity::class.java)) })
         col.addView(Ui.button(this, "Web AI") { startActivity(Intent(this, WebAiActivity::class.java)) })
 
+        col.addView(Ui.label(this, "EXPERIMENTAL", 12f, bold = true, top = 28, color = dim))
+        val floatSw = Switch(this).apply {
+            text = "Show the Web AI window (floating, movable)"
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            Ui.styleSwitch(this)
+            isChecked = Prefs.webFloat(this@AiSettingsActivity)
+            setOnCheckedChangeListener { _, on ->
+                Prefs.set(this@AiSettingsActivity, Prefs.KEY_WEB_FLOAT, on)
+                val svc = OpenVoiceService.instance
+                svc?.resetWeb()
+                if (on && Prefs.aiSource(this@AiSettingsActivity) == "web") svc?.previewWeb()
+            }
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Ui.dp(this@AiSettingsActivity, 14) }
+        }
+        col.addView(floatSw)
+        col.addView(Ui.label(this, "Works when the engine is Web AI. A small browser window appears over your screen so you can watch the AI type and answer. Drag its title bar to move it. Buttons: ⌨ lets you type in it (for logins or checks), ⤢ changes the size, — folds it up, ✕ closes it until the next request.", 12f, top = 6, color = 0x88FFFFFF.toInt()))
+        col.addView(Ui.small(this, "Show window now") {
+            if (!Prefs.webFloat(this)) {
+                android.widget.Toast.makeText(this, "Turn the switch on first", android.widget.Toast.LENGTH_SHORT).show()
+            } else if (OpenVoiceService.instance == null) {
+                android.widget.Toast.makeText(this, "Turn on the accessibility service first", android.widget.Toast.LENGTH_LONG).show()
+            } else if (WebSites.find(this, Prefs.webAiId(this)) == null) {
+                android.widget.Toast.makeText(this, "Choose a Web AI first", android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                OpenVoiceService.instance?.previewWeb()
+            }
+        })
+        col.addView(Ui.small(this, "Reset window position") {
+            Prefs.setFloatPos(this, -1, -1)
+            Prefs.setFloatSize(this, 1)
+            Prefs.setFloatCollapsed(this, false)
+            OpenVoiceService.instance?.resetWeb()
+        })
+
         col.addView(Ui.label(this, "PRIVACY", 12f, bold = true, top = 28, color = dim))
         switchRow(col, "Handle simple commands locally first (faster, nothing is sent)", Prefs.KEY_AI_RULES_FIRST, true)
         switchRow(col, "Share installed app names with online AI", Prefs.KEY_AI_SHARE_APPS, true)

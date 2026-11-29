@@ -355,6 +355,15 @@ class OpenVoiceService : AccessibilityService() {
         }
     }
 
+    /** Experimental floating window: show it now so it can be placed. */
+    fun previewWeb() {
+        if (!::web.isInitialized) return
+        main.post {
+            val site = WebSites.find(this, Prefs.webAiId(this))
+            if (site != null) web.preview(site)
+        }
+    }
+
     fun resetWeb() {
         if (::web.isInitialized) main.post { web.destroy() }
     }
