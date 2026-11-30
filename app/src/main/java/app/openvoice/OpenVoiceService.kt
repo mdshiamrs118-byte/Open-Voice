@@ -364,6 +364,11 @@ class OpenVoiceService : AccessibilityService() {
         }
     }
 
+    /** Applies the floating window's look settings live. */
+    fun restyleWeb() {
+        if (::web.isInitialized) main.post { web.applyStyle() }
+    }
+
     fun resetWeb() {
         if (::web.isInitialized) main.post { web.destroy() }
     }

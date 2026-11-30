@@ -8,7 +8,9 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import android.widget.SeekBar
 import android.widget.Switch
+import android.content.res.ColorStateList
 import android.widget.TextView
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -84,11 +86,20 @@ class AiSettingsActivity : Activity() {
                 OpenVoiceService.instance?.previewWeb()
             }
         })
-        col.addView(Ui.small(this, "Reset window position") {
-            Prefs.setFloatPos(this, -1, -1)
-            Prefs.setFloatSize(this, 1)
-            Prefs.setFloatCollapsed(this, false)
+        col.addView(Ui.label(this, "Window look", 13f, bold = true, top = 18))
+        switchRow(col, "Look-only when small (touches can't reach the page; drag anywhere to move)", "wf_view_only_small", true) {
+            OpenVoiceService.instance?.restyleWeb()
+        }
+        slider(col, "Opacity", 30, 100, Prefs.floatAlpha(this), "%") { Prefs.setFloatAlpha(this, it) }
+        slider(col, "Page text size", 60, 180, Prefs.floatZoom(this), "%") { Prefs.setFloatZoom(this, it) }
+        slider(col, "Title text size", 10, 22, Prefs.floatTitleSp(this), " sp") { Prefs.setFloatTitleSp(this, it) }
+        slider(col, "Button size", 12, 28, Prefs.floatBtnSp(this), " sp") { Prefs.setFloatBtnSp(this, it) }
+        slider(col, "Window width (under 260 = look-only)", 150, 380, Prefs.floatW(this), " dp") { Prefs.setFloatW(this, it) }
+        slider(col, "Window height", 120, 640, Prefs.floatH(this), " dp") { Prefs.setFloatH(this, it) }
+        col.addView(Ui.small(this, "Reset window position & look") {
+            Prefs.resetFloatLook(this)
             OpenVoiceService.instance?.resetWeb()
+            recreate()
         })
 
         col.addView(Ui.label(this, "PRIVACY", 12f, bold = true, top = 28, color = dim))
@@ -140,14 +151,43 @@ class AiSettingsActivity : Activity() {
         }
     }
 
-    private fun switchRow(col: LinearLayout, title: String, key: String, def: Boolean) {
+    private fun slider(col: LinearLayout, title: String, lo: Int, hi: Int, cur: Int, unit: String, onChange: (Int) -> Unit) {
+        val label = Ui.label(this, "$title: $cur$unit", 13f, top = 14)
+        col.addView(label)
+        val bar = SeekBar(this).apply {
+            min = lo
+            max = hi
+            progress = cur.coerceIn(lo, hi)
+            progressTintList = ColorStateList.valueOf(Color.WHITE)
+            progressBackgroundTintList = ColorStateList.valueOf(0x55FFFFFF)
+            thumbTintList = ColorStateList.valueOf(Color.WHITE)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) {
+                    label.text = "$title: $value$unit"
+                    if (fromUser) {
+                        onChange(value)
+                        OpenVoiceService.instance?.restyleWeb()
+                    }
+                }
+
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        }
+        col.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
+
+    private fun switchRow(col: LinearLayout, title: String, key: String, def: Boolean, after: (() -> Unit)? = null) {
         val sw = Switch(this).apply {
             text = title
             textSize = 15f
             setTextColor(Color.WHITE)
             Ui.styleSwitch(this)
             isChecked = Prefs.get(this@AiSettingsActivity, key, def)
-            setOnCheckedChangeListener { _, on -> Prefs.set(this@AiSettingsActivity, key, on) }
+            setOnCheckedChangeListener { _, on ->
+                Prefs.set(this@AiSettingsActivity, key, on)
+                after?.invoke()
+            }
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = Ui.dp(this@AiSettingsActivity, 14) }
         }
         col.addView(sw)

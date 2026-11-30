@@ -2,6 +2,7 @@ package app.openvoice
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -10,6 +11,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.os.Handler
@@ -39,6 +41,11 @@ class WebAiRunner(private val svc: OpenVoiceService) {
     private var hostLp: WindowManager.LayoutParams? = null
     private var titleView: TextView? = null
     private var kbButton: TextView? = null
+    private var container: LinearLayout? = null
+    private var headerView: LinearLayout? = null
+    private var buttons: List<TextView> = emptyList()
+    private var shield: View? = null
+    private var titleBase = ""
     private var floatingNow = false
     private var site: WebSite? = null
     private var pageReady = false
@@ -69,6 +76,11 @@ class WebAiRunner(private val svc: OpenVoiceService) {
         hostLp = null
         titleView = null
         kbButton = null
+        container = null
+        headerView = null
+        buttons = emptyList()
+        shield = null
+        titleBase = ""
         web = null
         site = null
         pageReady = false
@@ -81,8 +93,12 @@ class WebAiRunner(private val svc: OpenVoiceService) {
         ensurePage(s) { }
     }
 
+    /** Small windows are look-only (unless switched off): touches can't reach the page. */
+    private fun viewOnly(): Boolean = Prefs.floatViewOnlySmall(svc) && Prefs.floatW(svc) < 260
+
     private fun setTitle(text: String) {
-        titleView?.text = text
+        titleBase = text
+        titleView?.text = text + if (container != null && viewOnly()) " · 👁" else ""
     }
 
     /** Lets the floating window take the keyboard (for logins and checks). It is turned off again before every request. */
@@ -165,19 +181,55 @@ class WebAiRunner(private val svc: OpenVoiceService) {
     private fun headerButton(text: String, onClick: () -> Unit) = TextView(svc).apply {
         this.text = text
         setTextColor(Color.WHITE)
-        textSize = 15f
         gravity = Gravity.CENTER
-        setPadding(dp(10), 0, dp(10), 0)
         setOnClickListener { onClick() }
     }
 
-    /** Experimental: a movable window that shows the AI website working. Drag the title bar to move it. */
-    private fun attachFloating(w: WebView) {
-        val sizes = listOf(220 to 300, 300 to 420, 340 to 560)
-        val headerH = dp(38)
-        val (screenW, screenH) = Screen.size(svc)
+    /** Drag the window by this view (title bar, and the whole page area while the window is look-only). */
+    private fun attachDrag(v: View) {
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        v.setOnTouchListener { _, e ->
+            val lp = hostLp
+            val hst = host
+            if (lp == null || hst == null) {
+                false
+            } else {
+                val (sw, sh) = Screen.size(svc)
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = e.rawX
+                        downY = e.rawY
+                        startX = lp.x
+                        startY = lp.y
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        lp.x = (startX + (e.rawX - downX)).toInt().coerceIn(0, (sw - lp.width).coerceAtLeast(0))
+                        lp.y = (startY + (e.rawY - downY)).toInt().coerceIn(0, (sh - dp(40)).coerceAtLeast(0))
+                        try {
+                            wm.updateViewLayout(hst, lp)
+                        } catch (_: Exception) {
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        Prefs.setFloatPos(svc, lp.x, lp.y)
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+    }
 
-        val container = LinearLayout(svc).apply {
+    /** Experimental: a movable window that shows the AI website working. */
+    private fun attachFloating(w: WebView) {
+        val (screenW, _) = Screen.size(svc)
+
+        val c = LinearLayout(svc).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 setColor(Color.BLACK)
@@ -195,18 +247,55 @@ class WebAiRunner(private val svc: OpenVoiceService) {
             setPadding(dp(10), 0, 0, 0)
         }
         val title = TextView(svc).apply {
-            text = "⠿ ${site?.name ?: "Web AI"}"
             setTextColor(Color.WHITE)
-            textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             maxLines = 1
         }
         titleView = title
-        header.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { })
+        titleBase = "⠿ ${site?.name ?: "Web AI"}"
+        header.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+
+        val settingsBtn = headerButton("⚙") {
+            try {
+                svc.startActivity(Intent(svc, AiSettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) {
+            }
+        }
+        val keyboard = headerButton("⌨") {
+            if (!viewOnly()) setFocusable(((hostLp?.flags ?: 0) and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) != 0)
+        }
+        kbButton = keyboard
+        val resize = headerButton("⤢") {
+            val presets = listOf(220 to 300, 300 to 420, 340 to 560)
+            val cur = presets.indexOfFirst { it.first == Prefs.floatW(svc) }
+            val next = presets[(cur + 1) % presets.size]
+            Prefs.setFloatW(svc, next.first)
+            Prefs.setFloatH(svc, next.second)
+            Prefs.setFloatCollapsed(svc, false)
+            applyStyle()
+        }
+        val collapse = headerButton("—") {
+            Prefs.setFloatCollapsed(svc, !Prefs.floatCollapsed(svc))
+            applyStyle()
+        }
+        val close = headerButton("✕") { destroy() }
+        buttons = listOf(settingsBtn, keyboard, resize, collapse, close)
+        for (b in buttons) header.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        attachDrag(header)
+
+        val frame = FrameLayout(svc)
+        w.setBackgroundColor(Color.BLACK)
+        frame.addView(w, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val sh = View(svc)
+        attachDrag(sh)
+        frame.addView(sh, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        shield = sh
+
+        c.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)))
+        c.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         val lp = WindowManager.LayoutParams(
-            dp(sizes[Prefs.floatSize(svc).coerceIn(0, 2)].first),
-            if (Prefs.floatCollapsed(svc)) headerH else headerH + dp(sizes[Prefs.floatSize(svc).coerceIn(0, 2)].second),
+            dp(Prefs.floatW(svc)), dp(Prefs.floatH(svc)),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
@@ -215,79 +304,57 @@ class WebAiRunner(private val svc: OpenVoiceService) {
         lp.gravity = Gravity.TOP or Gravity.START
         val sx = Prefs.floatX(svc)
         val sy = Prefs.floatY(svc)
-        lp.x = if (sx >= 0) sx else (screenW - lp.width - dp(12)).coerceAtLeast(0)
+        lp.x = if (sx >= 0) sx else (screenW - dp(Prefs.floatW(svc)) - dp(12)).coerceAtLeast(0)
         lp.y = if (sy >= 0) sy else dp(120)
 
-        val keyboard = headerButton("⌨") { setFocusable((lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) != 0) }
-        keyboard.alpha = 0.7f
-        kbButton = keyboard
-        val resize = headerButton("⤢") {
-            val next = (Prefs.floatSize(svc) + 1) % 3
-            Prefs.setFloatSize(svc, next)
-            Prefs.setFloatCollapsed(svc, false)
-            w.visibility = View.VISIBLE
-            lp.width = dp(sizes[next].first)
-            lp.height = headerH + dp(sizes[next].second)
-            lp.x = lp.x.coerceIn(0, (screenW - lp.width).coerceAtLeast(0))
-            lp.y = lp.y.coerceIn(0, (screenH - lp.height).coerceAtLeast(0))
-            try {
-                wm.updateViewLayout(container, lp)
-            } catch (_: Exception) {
-            }
-        }
-        val collapse = headerButton("—") {
-            val c = !Prefs.floatCollapsed(svc)
-            Prefs.setFloatCollapsed(svc, c)
-            w.visibility = if (c) View.GONE else View.VISIBLE
-            lp.height = if (c) headerH else headerH + dp(sizes[Prefs.floatSize(svc).coerceIn(0, 2)].second)
-            try {
-                wm.updateViewLayout(container, lp)
-            } catch (_: Exception) {
-            }
-        }
-        val close = headerButton("✕") { destroy() }
-        for (b in listOf(keyboard, resize, collapse, close)) {
-            header.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        }
-
-        // drag by the title bar
-        var downX = 0f
-        var downY = 0f
-        var startX = 0
-        var startY = 0
-        header.setOnTouchListener { _, e ->
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX
-                    downY = e.rawY
-                    startX = lp.x
-                    startY = lp.y
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    lp.x = (startX + (e.rawX - downX)).toInt().coerceIn(0, (screenW - lp.width).coerceAtLeast(0))
-                    lp.y = (startY + (e.rawY - downY)).toInt().coerceIn(0, (screenH - headerH).coerceAtLeast(0))
-                    try {
-                        wm.updateViewLayout(container, lp)
-                    } catch (_: Exception) {
-                    }
-                    true
-                }
-                MotionEvent.ACTION_UP -> {
-                    Prefs.setFloatPos(svc, lp.x, lp.y)
-                    true
-                }
-                else -> false
-            }
-        }
-
-        w.setBackgroundColor(Color.BLACK)
-        if (Prefs.floatCollapsed(svc)) w.visibility = View.GONE
-        container.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, headerH))
-        container.addView(w, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        wm.addView(container, lp)
-        host = container
+        container = c
+        headerView = header
+        host = c
         hostLp = lp
+        wm.addView(c, lp)
+        applyStyle(w)
+    }
+
+    /** Re-applies every look setting (opacity, text, buttons, size, view-only) to the open window. */
+    fun applyStyle(wv: WebView? = null) {
+        val c = container ?: return
+        val lp = hostLp ?: return
+        val w = wv ?: web ?: return
+        val hv = headerView ?: return
+        val (screenW, screenH) = Screen.size(svc)
+
+        val btnSp = Prefs.floatBtnSp(svc)
+        val headerH = dp((btnSp * 1.9f + 10f).toInt().coerceIn(30, 70))
+        titleView?.textSize = Prefs.floatTitleSp(svc).toFloat()
+        val padH = dp((btnSp * 0.6f).toInt())
+        for (b in buttons) {
+            b.textSize = btnSp.toFloat()
+            b.setPadding(padH, 0, padH, 0)
+        }
+        hv.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, headerH)
+
+        val collapsed = Prefs.floatCollapsed(svc)
+        (w.parent as? View)?.visibility = if (collapsed) View.GONE else View.VISIBLE
+        lp.width = dp(Prefs.floatW(svc)).coerceAtMost(screenW)
+        lp.height = if (collapsed) headerH else (headerH + dp(Prefs.floatH(svc))).coerceAtMost(screenH)
+        lp.x = lp.x.coerceIn(0, (screenW - lp.width).coerceAtLeast(0))
+        lp.y = lp.y.coerceIn(0, (screenH - headerH).coerceAtLeast(0))
+
+        c.alpha = Prefs.floatAlpha(svc) / 100f
+        try {
+            w.settings.textZoom = Prefs.floatZoom(svc)
+        } catch (_: Exception) {
+        }
+
+        val lookOnly = viewOnly()
+        shield?.visibility = if (lookOnly) View.VISIBLE else View.GONE
+        if (lookOnly) setFocusable(false)
+        kbButton?.alpha = if (lookOnly) 0.25f else 0.7f
+        setTitle(titleBase)
+        try {
+            wm.updateViewLayout(c, lp)
+        } catch (_: Exception) {
+        }
     }
 
     private fun ensurePage(s: WebSite, cb: (Boolean) -> Unit) {

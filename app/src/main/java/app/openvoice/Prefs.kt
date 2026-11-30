@@ -79,8 +79,32 @@ object Prefs {
 
     /** Experimental: show the Web AI's browser in a floating, movable window. */
     fun webFloat(c: Context) = get(c, KEY_WEB_FLOAT, false)
-    fun floatSize(c: Context): Int = sp(c).getInt("web_float_size", 1)
-    fun setFloatSize(c: Context, v: Int) = sp(c).edit().putInt("web_float_size", v).apply()
+    // floating Web AI window look (all live-adjustable)
+    private fun fi(c: Context, key: String, def: Int) = sp(c).getInt(key, def)
+    private fun setFi(c: Context, key: String, v: Int) = sp(c).edit().putInt(key, v).apply()
+    fun floatAlpha(c: Context) = fi(c, "wf_alpha", 100)
+    fun setFloatAlpha(c: Context, v: Int) = setFi(c, "wf_alpha", v)
+    fun floatZoom(c: Context) = fi(c, "wf_zoom", 100)
+    fun setFloatZoom(c: Context, v: Int) = setFi(c, "wf_zoom", v)
+    fun floatTitleSp(c: Context) = fi(c, "wf_title_sp", 12)
+    fun setFloatTitleSp(c: Context, v: Int) = setFi(c, "wf_title_sp", v)
+    fun floatBtnSp(c: Context) = fi(c, "wf_btn_sp", 15)
+    fun setFloatBtnSp(c: Context, v: Int) = setFi(c, "wf_btn_sp", v)
+    fun floatW(c: Context) = fi(c, "wf_w", 300)
+    fun setFloatW(c: Context, v: Int) = setFi(c, "wf_w", v)
+    fun floatH(c: Context) = fi(c, "wf_h", 420)
+    fun setFloatH(c: Context, v: Int) = setFi(c, "wf_h", v)
+    /** When on, a small window is look-only: touches can't reach the page (they just move the window). */
+    fun floatViewOnlySmall(c: Context) = get(c, "wf_view_only_small", true)
+
+    fun resetFloatLook(c: Context) {
+        sp(c).edit()
+            .remove("wf_alpha").remove("wf_zoom").remove("wf_title_sp").remove("wf_btn_sp")
+            .remove("wf_w").remove("wf_h").remove("web_float_x").remove("web_float_y")
+            .putBoolean("web_float_collapsed", false)
+            .apply()
+    }
+
     fun floatCollapsed(c: Context) = get(c, "web_float_collapsed", false)
     fun setFloatCollapsed(c: Context, v: Boolean) = set(c, "web_float_collapsed", v)
     fun floatX(c: Context): Int = sp(c).getInt("web_float_x", -1)

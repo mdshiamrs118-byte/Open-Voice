@@ -81,7 +81,11 @@ running parked off-screen, the web AI's browser appears as a small window over y
 it type your request and write the answer. Drag the title bar to move it. Buttons: ⌨ lets you type in it
 (for logins or checks; it turns itself off again before every request so it never steals focus from the app
 being controlled), ⤢ cycles small / medium / large, — folds it up to just the title bar, ✕ closes it until the
-next request. Its position and size are remembered. The title bar shows what it is doing (loading, working,
+next request. Its position and size are remembered. ⚙ opens the window's settings.
+
+**Look-only when small:** a window narrower than 260 dp can't be touched inside (touches just move the window, so you
+can drag it from anywhere). Make it wider to interact with the page again, or switch this off. **Window look** sliders
+(live): opacity, page text size, title text size, button size, window width and height. The title bar shows what it is doing (loading, working,
 done, failed).
 
 Web AI depends on each site's page layout and may stop working when a site changes, may show checks, and
