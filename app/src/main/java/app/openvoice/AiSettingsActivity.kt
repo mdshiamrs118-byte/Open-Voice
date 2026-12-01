@@ -91,9 +91,18 @@ class AiSettingsActivity : Activity() {
             OpenVoiceService.instance?.restyleWeb()
         }
         slider(col, "Opacity", 30, 100, Prefs.floatAlpha(this), "%") { Prefs.setFloatAlpha(this, it) }
-        slider(col, "Page text size", 60, 180, Prefs.floatZoom(this), "%") { Prefs.setFloatZoom(this, it) }
-        slider(col, "Title text size", 10, 22, Prefs.floatTitleSp(this), " sp") { Prefs.setFloatTitleSp(this, it) }
-        slider(col, "Button size", 12, 28, Prefs.floatBtnSp(this), " sp") { Prefs.setFloatBtnSp(this, it) }
+        slider(col, "Title bar text size", 10, 22, Prefs.floatTitleSp(this), " sp") { Prefs.setFloatTitleSp(this, it) }
+        slider(col, "Title bar button size", 12, 28, Prefs.floatBtnSp(this), " sp") { Prefs.setFloatBtnSp(this, it) }
+
+        col.addView(Ui.label(this, "Inside the website", 13f, bold = true, top = 22))
+        slider(col, "Text size", 60, 180, Prefs.floatZoom(this), "%") { Prefs.setFloatZoom(this, it) }
+        slider(col, "Page layout size (everything)", 40, 200, Prefs.floatPageZoom(this), "%") { Prefs.setFloatPageZoom(this, it) }
+        slider(col, "Buttons", 50, 250, Prefs.floatBtnZoom(this), "%") { Prefs.setFloatBtnZoom(this, it) }
+        slider(col, "Icons", 50, 300, Prefs.floatIconZoom(this), "%") { Prefs.setFloatIconZoom(this, it) }
+        slider(col, "Other items (images, input boxes, media)", 50, 250, Prefs.floatItemZoom(this), "%") { Prefs.setFloatItemZoom(this, it) }
+        col.addView(Ui.label(this, "These change how the website is drawn inside the window, not the window itself. Results depend on how each site is built; reset to 100% if something looks off.", 12f, top = 6, color = 0x88FFFFFF.toInt()))
+
+        col.addView(Ui.label(this, "Window size", 13f, bold = true, top = 22))
         slider(col, "Window width (under 260 = look-only)", 150, 380, Prefs.floatW(this), " dp") { Prefs.setFloatW(this, it) }
         slider(col, "Window height", 120, 640, Prefs.floatH(this), " dp") { Prefs.setFloatH(this, it) }
         col.addView(Ui.small(this, "Reset window position & look") {

@@ -94,12 +94,23 @@ object Prefs {
     fun setFloatW(c: Context, v: Int) = setFi(c, "wf_w", v)
     fun floatH(c: Context) = fi(c, "wf_h", 420)
     fun setFloatH(c: Context, v: Int) = setFi(c, "wf_h", v)
+    // size of things inside the web page (CSS zoom, 100 = unchanged)
+    fun floatPageZoom(c: Context) = fi(c, "wf_page_zoom", 100)
+    fun setFloatPageZoom(c: Context, v: Int) = setFi(c, "wf_page_zoom", v)
+    fun floatBtnZoom(c: Context) = fi(c, "wf_btn_zoom", 100)
+    fun setFloatBtnZoom(c: Context, v: Int) = setFi(c, "wf_btn_zoom", v)
+    fun floatIconZoom(c: Context) = fi(c, "wf_icon_zoom", 100)
+    fun setFloatIconZoom(c: Context, v: Int) = setFi(c, "wf_icon_zoom", v)
+    fun floatItemZoom(c: Context) = fi(c, "wf_item_zoom", 100)
+    fun setFloatItemZoom(c: Context, v: Int) = setFi(c, "wf_item_zoom", v)
+
     /** When on, a small window is look-only: touches can't reach the page (they just move the window). */
     fun floatViewOnlySmall(c: Context) = get(c, "wf_view_only_small", true)
 
     fun resetFloatLook(c: Context) {
         sp(c).edit()
             .remove("wf_alpha").remove("wf_zoom").remove("wf_title_sp").remove("wf_btn_sp")
+            .remove("wf_page_zoom").remove("wf_btn_zoom").remove("wf_icon_zoom").remove("wf_item_zoom")
             .remove("wf_w").remove("wf_h").remove("web_float_x").remove("web_float_y")
             .putBoolean("web_float_collapsed", false)
             .apply()

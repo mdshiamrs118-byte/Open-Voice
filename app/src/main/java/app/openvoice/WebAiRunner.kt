@@ -136,6 +136,7 @@ class WebAiRunner(private val svc: OpenVoiceService) {
             CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
             w.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
+                    injectStyle()
                     if (!pageReady) {
                         pageReady = true
                         h.postDelayed({
@@ -315,6 +316,36 @@ class WebAiRunner(private val svc: OpenVoiceService) {
         applyStyle(w)
     }
 
+    /**
+     * Resizes things inside the website (floating window only): the whole layout, buttons, icons, and other items
+     * such as images and input boxes. Uses CSS zoom, so the page re-flows instead of being blurred.
+     */
+    private fun injectStyle() {
+        val w = web ?: return
+        if (!floatingNow) return
+        fun z(p: Int) = String.format(java.util.Locale.US, "%.2f", p / 100f)
+        val page = Prefs.floatPageZoom(svc)
+        val btn = Prefs.floatBtnZoom(svc)
+        val icon = Prefs.floatIconZoom(svc)
+        val item = Prefs.floatItemZoom(svc)
+        val css = StringBuilder()
+        if (page != 100) css.append("html{zoom:${z(page)} !important}")
+        if (btn != 100) {
+            css.append("button,[role=\"button\"],input[type=\"button\"],input[type=\"submit\"],summary{zoom:${z(btn)} !important}")
+        }
+        if (icon != 100) {
+            css.append("svg,i[class*=\"icon\" i],img[src*=\"icon\" i],img[class*=\"icon\" i]{zoom:${z(icon)} !important}")
+        }
+        if (item != 100) {
+            css.append("img:not([src*=\"icon\" i]):not([class*=\"icon\" i]),video,canvas,picture,select,textarea,")
+            css.append("input:not([type=\"button\"]):not([type=\"submit\"]){zoom:${z(item)} !important}")
+        }
+        val js = "(function(){var id='__ov_style';var s=document.getElementById(id);" +
+            "if(!s){s=document.createElement('style');s.id=id;(document.head||document.documentElement).appendChild(s);}" +
+            "s.textContent=" + JSONObject.quote(css.toString()) + ";})()"
+        w.evaluateJavascript(js, null)
+    }
+
     /** Re-applies every look setting (opacity, text, buttons, size, view-only) to the open window. */
     fun applyStyle(wv: WebView? = null) {
         val c = container ?: return
@@ -351,6 +382,7 @@ class WebAiRunner(private val svc: OpenVoiceService) {
         if (lookOnly) setFocusable(false)
         kbButton?.alpha = if (lookOnly) 0.25f else 0.7f
         setTitle(titleBase)
+        if (pageReady) injectStyle()
         try {
             wm.updateViewLayout(c, lp)
         } catch (_: Exception) {
@@ -476,6 +508,7 @@ class WebAiRunner(private val svc: OpenVoiceService) {
             if (!ok) {
                 finish(null, "the ${s.name} page didn't load")
             } else {
+                injectStyle()
                 setTitle("⠿ ${s.name} · working…")
                 typeAndSend(s, prompt, 0) { err ->
                     if (err != null) finish(null, err)

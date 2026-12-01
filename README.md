@@ -85,7 +85,9 @@ next request. Its position and size are remembered. ⚙ opens the window's setti
 
 **Look-only when small:** a window narrower than 260 dp can't be touched inside (touches just move the window, so you
 can drag it from anywhere). Make it wider to interact with the page again, or switch this off. **Window look** sliders
-(live): opacity, page text size, title text size, button size, window width and height. The title bar shows what it is doing (loading, working,
+(live): opacity, title bar text and button size, window width and height. **Inside the website** sliders resize what
+the page itself shows: text size, overall page layout, buttons, icons, and other items (images, input boxes,
+media). They use CSS zoom, so the page re-flows instead of blurring; results depend on how each site is built. The title bar shows what it is doing (loading, working,
 done, failed).
 
 Web AI depends on each site's page layout and may stop working when a site changes, may show checks, and
